@@ -1,0 +1,284 @@
+package com.backendapi.stocktradeapp.controller;
+
+import com.backendapi.stocktradeapp.dto.TradeRequest;
+import com.backendapi.stocktradeapp.entity.Trade;
+import com.backendapi.stocktradeapp.entity.User;
+import com.backendapi.stocktradeapp.exception.TradeNotFoundException;
+import com.backendapi.stocktradeapp.service.TradeService;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.DisplayName;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.MediaType;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.Arrays;
+import java.util.Optional;
+
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+/**
+ * Integration tests for TradeController using JUnit 5 and MockMvc
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@DisplayName("TradeController Tests")
+class TradeControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockBean
+    private TradeService tradeService;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    private Trade testTrade;
+    private User testUser;
+    private TradeRequest testTradeRequest;
+
+    @BeforeEach
+    void setUp() {
+        // Setup test data
+        testUser = new User("user123", "John Doe", "john@example.com");
+        testTrade = new Trade();
+        testTrade.setId(1L);
+        testTrade.setSymbol("AAPL");
+        testTrade.setTradeType(Trade.TradeType.BUY);
+        testTrade.setQuantity(100);
+        testTrade.setPrice(BigDecimal.valueOf(150.00));
+        testTrade.setTotalValue(BigDecimal.valueOf(15000.00));
+        testTrade.setTimestamp(LocalDateTime.now());
+        testTrade.setUser(testUser);
+        testTrade.setNotes("Test trade");
+        testTrade.setCreatedAt(LocalDateTime.now());
+        testTrade.setUpdatedAt(LocalDateTime.now());
+
+        testTradeRequest = new TradeRequest();
+        testTradeRequest.setSymbol("AAPL");
+        testTradeRequest.setTradeType("BUY");
+        testTradeRequest.setQuantity(100);
+        testTradeRequest.setPrice(BigDecimal.valueOf(150.00));
+        testTradeRequest.setTotalValue(BigDecimal.valueOf(15000.00));
+        testTradeRequest.setTimestamp(LocalDateTime.now());
+        testTradeRequest.setNotes("Test trade");
+    }
+
+    @Test
+    @DisplayName("Should get all trades with Basic Auth")
+    @WithMockUser(username = "admin", password = "admin123")
+    void testGetAllTrades_Success() throws Exception {
+        // Arrange
+        when(tradeService.getAllTrades()).thenReturn(Arrays.asList(testTrade));
+
+        // Act & Assert
+        mockMvc.perform(get("/api/v1/trades")
+                .with(httpBasic("admin", "admin123")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].symbol").value("AAPL"))
+                .andExpect(jsonPath("$[0].quantity").value(100));
+
+        verify(tradeService, times(1)).getAllTrades();
+    }
+
+    @Test
+    @DisplayName("Should return 401 Unauthorized without credentials")
+    void testGetAllTrades_Unauthorized() throws Exception {
+        // Act & Assert
+        mockMvc.perform(get("/api/v1/trades"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("Should get trade by ID successfully")
+    void testGetTradeById_Success() throws Exception {
+        // Arrange
+        when(tradeService.getTradeById(1L)).thenReturn(Optional.of(testTrade));
+
+        // Act & Assert
+        mockMvc.perform(get("/api/v1/trades/1")
+                .with(httpBasic("admin", "admin123")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(1))
+                .andExpect(jsonPath("$.symbol").value("AAPL"));
+
+        verify(tradeService, times(1)).getTradeById(1L);
+    }
+
+    @Test
+    @DisplayName("Should return 404 when trade not found")
+    void testGetTradeById_NotFound() throws Exception {
+        // Arrange
+        when(tradeService.getTradeById(999L))
+                .thenThrow(new TradeNotFoundException(999L));
+
+        // Act & Assert
+        mockMvc.perform(get("/api/v1/trades/999")
+                .with(httpBasic("admin", "admin123")))
+                .andExpect(status().isNotFound());
+
+        verify(tradeService, times(1)).getTradeById(999L);
+    }
+
+    @Test
+    @DisplayName("Should create trade successfully")
+    void testCreateTrade_Success() throws Exception {
+        // Arrange
+        when(tradeService.createTrade(any(Trade.class))).thenReturn(testTrade);
+
+        // Act & Assert
+        mockMvc.perform(post("/api/v1/trades")
+                .with(httpBasic("trader", "trader123"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(testTradeRequest)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.symbol").value("AAPL"))
+                .andExpect(jsonPath("$.quantity").value(100));
+
+        verify(tradeService, times(1)).createTrade(any(Trade.class));
+    }
+
+    @Test
+    @DisplayName("Should return 400 for invalid trade data")
+    void testCreateTrade_InvalidData() throws Exception {
+        // Arrange
+        TradeRequest invalidRequest = new TradeRequest();
+        invalidRequest.setSymbol(""); // Invalid: empty symbol
+        invalidRequest.setQuantity(-10); // Invalid: negative quantity
+
+        // Act & Assert
+        mockMvc.perform(post("/api/v1/trades")
+                .with(httpBasic("trader", "trader123"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(invalidRequest)))
+                .andExpect(status().isBadRequest());
+
+        verify(tradeService, never()).createTrade(any(Trade.class));
+    }
+
+    @Test
+    @DisplayName("Should get trades by symbol")
+    void testGetTradesBySymbol_Success() throws Exception {
+        // Arrange
+        when(tradeService.getTradesBySymbol("AAPL"))
+                .thenReturn(Arrays.asList(testTrade));
+
+        // Act & Assert
+        mockMvc.perform(get("/api/v1/trades/stocks/AAPL")
+                .with(httpBasic("admin", "admin123")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].symbol").value("AAPL"));
+
+        verify(tradeService, times(1)).getTradesBySymbol("AAPL");
+    }
+
+    @Test
+    @DisplayName("Should get trades by user ID")
+    void testGetTradesByUserId_Success() throws Exception {
+        // Arrange
+        when(tradeService.getTradesByUserId("user123"))
+                .thenReturn(Arrays.asList(testTrade));
+
+        // Act & Assert
+        mockMvc.perform(get("/api/v1/trades/users/user123")
+                .with(httpBasic("admin", "admin123")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].symbol").value("AAPL"));
+
+        verify(tradeService, times(1)).getTradesByUserId("user123");
+    }
+
+    @Test
+    @DisplayName("Should get stock price aggregation")
+    void testGetStockPrice_Success() throws Exception {
+        // Arrange
+        TradeService.StockAggregation aggregation = new TradeService.StockAggregation(
+                "AAPL", 1, BigDecimal.valueOf(15000), BigDecimal.valueOf(150), 
+                BigDecimal.valueOf(150), BigDecimal.valueOf(150), 100
+        );
+        when(tradeService.getStockAggregationBySymbol("AAPL"))
+                .thenReturn(aggregation);
+
+        // Act & Assert
+        mockMvc.perform(get("/api/v1/stocks/AAPL/price")
+                .with(httpBasic("admin", "admin123")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.symbol").value("AAPL"))
+                .andExpect(jsonPath("$.trade_count").value(1))
+                .andExpect(jsonPath("$.total_quantity").value(100));
+
+        verify(tradeService, times(1)).getStockAggregationBySymbol("AAPL");
+    }
+
+    @Test
+    @DisplayName("Should get user portfolio")
+    void testGetUserPortfolio_Success() throws Exception {
+        // Arrange
+        TradeService.UserTradeAggregation aggregation = new TradeService.UserTradeAggregation(
+                "user123", 1, BigDecimal.valueOf(15000), BigDecimal.ZERO, 1
+        );
+        when(tradeService.getUserTradeAggregation("user123"))
+                .thenReturn(aggregation);
+
+        // Act & Assert
+        mockMvc.perform(get("/api/v1/users/user123/portfolio")
+                .with(httpBasic("admin", "admin123")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user_id").value("user123"))
+                .andExpect(jsonPath("$.total_trades").value(1))
+                .andExpect(jsonPath("$.unique_symbols").value(1));
+
+        verify(tradeService, times(1)).getUserTradeAggregation("user123");
+    }
+
+    @Test
+    @DisplayName("Should delete trade successfully")
+    void testDeleteTrade_Success() throws Exception {
+        // Arrange
+        doNothing().when(tradeService).deleteTrade(1L);
+
+        // Act & Assert
+        mockMvc.perform(delete("/api/v1/trades/1")
+                .with(httpBasic("admin", "admin123")))
+                .andExpect(status().isNoContent());
+
+        verify(tradeService, times(1)).deleteTrade(1L);
+    }
+
+    @Test
+    @DisplayName("Should return 404 when deleting non-existent trade")
+    void testDeleteTrade_NotFound() throws Exception {
+        // Arrange
+        doThrow(new TradeNotFoundException(999L))
+                .when(tradeService).deleteTrade(999L);
+
+        // Act & Assert
+        mockMvc.perform(delete("/api/v1/trades/999")
+                .with(httpBasic("admin", "admin123")))
+                .andExpect(status().isNotFound());
+
+        verify(tradeService, times(1)).deleteTrade(999L);
+    }
+
+    @Test
+    @DisplayName("Should access public health endpoint without authentication")
+    void testHealthCheck_NoAuth() throws Exception {
+        // Act & Assert
+        mockMvc.perform(get("/api/v1/health"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"))
+                .andExpect(jsonPath("$.service").value("Stock Trade API"));
+    }
+}
