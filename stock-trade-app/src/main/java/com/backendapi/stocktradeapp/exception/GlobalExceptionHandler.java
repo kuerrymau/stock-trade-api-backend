@@ -92,20 +92,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
      * Handle TradeValidationException -> 422 Unprocessable Entity
      */
     @ExceptionHandler(TradeValidationException.class)
-    @ResponseStatus(HttpStatus.UNPROCESSABLE_ENTITY)
+    @ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
     public ResponseEntity<ErrorResponse> handleTradeValidationException(
             TradeValidationException ex,
             WebRequest request) {
         log.warn("Trade validation failed: {}", ex.getMessage());
 
         ErrorResponse error = new ErrorResponse(
-                HttpStatus.UNPROCESSABLE_ENTITY.value(),
+                HttpStatus.UNPROCESSABLE_CONTENT.value(),
                 "VALIDATION_ERROR",
                 ex.getMessage(),
                 request.getDescription(false).replace("uri=", "")
         );
 
-        return new ResponseEntity<>(error, HttpStatus.UNPROCESSABLE_ENTITY);
+        return new ResponseEntity<>(error, HttpStatus.UNPROCESSABLE_CONTENT);
     }
 
     /**

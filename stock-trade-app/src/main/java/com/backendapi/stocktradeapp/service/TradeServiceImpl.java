@@ -2,7 +2,6 @@ package com.backendapi.stocktradeapp.service;
 
 import com.backendapi.stocktradeapp.entity.Trade;
 import com.backendapi.stocktradeapp.exception.DuplicateTradeException;
-import com.backendapi.stocktradeapp.exception.InvalidTradeException;
 import com.backendapi.stocktradeapp.exception.TradeNotFoundException;
 import com.backendapi.stocktradeapp.repository.TradeRepository;
 import lombok.RequiredArgsConstructor;
@@ -14,7 +13,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.*;
-import java.util.stream.Collectors;
 
 /**
  * Implementation of TradeService
