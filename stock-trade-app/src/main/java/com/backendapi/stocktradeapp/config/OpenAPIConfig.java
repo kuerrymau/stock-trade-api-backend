@@ -11,12 +11,14 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * OpenAPI/Swagger configuration for API documentation
+ * Configured with JWT Bearer token authentication
  */
 @Configuration
 public class OpenAPIConfig {
 
     /**
-     * Configure OpenAPI documentation
+     * Configure OpenAPI documentation with JWT security scheme
+     * Enables JWT Bearer token input in Swagger UI for testing endpoints
      */
     @Bean
     public OpenAPI customOpenAPI() {
@@ -24,19 +26,24 @@ public class OpenAPIConfig {
                 .info(new Info()
                         .title("Stock Trade API")
                         .version("1.0.0")
-                        .description("REST API for managing stock trades with CRUD operations, filtering, and aggregation")
+                        .description("REST API for managing stock trades with CRUD operations, filtering, and aggregation. " +
+                                "Uses JWT Bearer token authentication. " +
+                                "To get a token, call POST /api/v1/auth/login with your credentials.")
                         .contact(new Contact()
                                 .name("Stock Trade API Team")
                                 .email("api@stocktrade.com"))
                         .license(new License()
                                 .name("Apache 2.0")
                                 .url("https://www.apache.org/licenses/LICENSE-2.0.html")))
-                .addSecurityItem(new SecurityRequirement().addList("basicAuth"))
+                // Add JWT security requirement to all endpoints
+                .addSecurityItem(new SecurityRequirement().addList("bearer-jwt"))
                 .components(new io.swagger.v3.oas.models.Components()
-                        .addSecuritySchemes("basicAuth",
+                        // Define JWT security scheme
+                        .addSecuritySchemes("bearer-jwt",
                                 new SecurityScheme()
                                         .type(SecurityScheme.Type.HTTP)
-                                        .scheme("basic")
-                                        .description("Basic authentication with username and password")));
+                                        .scheme("bearer")
+                                        .bearerFormat("JWT")
+                                        .description("Enter JWT token without 'Bearer' prefix")));
     }
 }
