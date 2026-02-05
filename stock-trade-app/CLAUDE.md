@@ -1,7 +1,7 @@
 # Stock Trade API - Project Documentation
 
-**Date:** February 3, 2026  
-**Status:** ✅ BUILD SUCCESS - All tests passing with Java 17
+**Date:** February 5, 2026  
+**Status:** ✅ BUILD SUCCESS - JWT Authentication Implemented & All Tests Passing
 
 ---
 
@@ -9,27 +9,29 @@
 
 1. [Project Overview](#project-overview)
 2. [Technology Stack](#technology-stack)
-3. [Project Structure](#project-structure)
-4. [Key Components](#key-components)
-5. [Architecture](#architecture)
-6. [API Endpoints](#api-endpoints)
-7. [Security](#security)
-8. [Testing](#testing)
-9. [Build & Deployment](#build--deployment)
-10. [How to Run](#how-to-run)
+3. [Recent Updates](#recent-updates)
+4. [Project Structure](#project-structure)
+5. [Key Components](#key-components)
+6. [Architecture](#architecture)
+7. [API Endpoints](#api-endpoints)
+8. [Security](#security)
+9. [Testing](#testing)
+10. [Build & Deployment](#build--deployment)
+11. [How to Run](#how-to-run)
 
 ---
 
 ## Project Overview
 
-**Stock Trade API** is a production-ready Spring Boot REST API for managing stock trading transactions. The application provides comprehensive CRUD operations, aggregation analytics, duplicate detection, and role-based security for trading operations.
+**Stock Trade API** is a production-ready Spring Boot REST API for managing stock trading transactions. The application provides comprehensive CRUD operations, aggregation analytics, duplicate detection, and **JWT-based security** for trading operations.
 
 **Key Features:**
 - 12 RESTful endpoints for trade management
+- **JWT Bearer token authentication** with refresh token support
 - Real-time duplicate trade detection (1-minute window)
 - Stock price and user portfolio aggregation
 - Role-based access control (Admin, Trader, User)
-- Swagger/OpenAPI documentation
+- Swagger/OpenAPI documentation with JWT integration
 - Comprehensive error handling with custom exceptions
 - 14+ unit tests with JUnit 5 and Mockito
 
@@ -44,6 +46,7 @@
 | **Spring Boot Data JPA** | 4.0.2 | ORM & persistence |
 | **Spring Security** | 6.1.x | Authentication & authorization |
 | **Spring Validation** | 4.0.2 | Bean validation |
+| **JJWT (JWT)** | 0.12.3 | JWT token generation & validation |
 | **Springdoc OpenAPI** | 2.0.2 | Swagger UI & API documentation |
 | **Lombok** | Latest | Boilerplate reduction |
 | **H2 Database** | 2.1.214 | In-memory database (dev/test) |
@@ -53,7 +56,74 @@
 
 ---
 
-## Project Structure
+## Recent Updates
+
+### ✅ JWT Authentication Implementation (February 5, 2026)
+
+#### New Components
+- **JwtUtil.java** - Central JWT utility for token generation, validation, and claims extraction
+  - `generateToken()` - Create access tokens with user roles
+  - `generateRefreshToken()` - Create long-lived refresh tokens
+  - `extractUsername()` - Extract subject from token
+  - `extractRoles()` - Extract role claims
+  - `isTokenValid()` - Validate token expiration and signature
+  - Uses HS512 signing algorithm with secure key management
+
+- **JwtAuthenticationFilter.java** - Request interceptor filter (OncePerRequestFilter)
+  - Extracts Bearer token from Authorization header
+  - Validates token on every request
+  - Sets Spring Security context with authenticated principal
+  - Proper error handling and logging
+
+- **AuthController.java** - Authentication endpoints
+  - `POST /api/v1/auth/login` - Authenticate user and get JWT tokens
+  - `POST /api/v1/auth/refresh` - Refresh expired access token
+  - Returns access token, refresh token, username, roles, expiration time
+
+- **AuthRequest.java** - Login request DTO with validation
+  - Fields: username, password
+
+- **AuthResponse.java** - Authentication response DTO
+  - Fields: accessToken, refreshToken, tokenType, username, roles, expiresIn
+  - Uses @Default for Lombok builder pattern
+
+#### Configuration Updates
+- **SecurityConfig.java** - Updated for JWT Bearer authentication
+  - Removed HTTP Basic Auth
+  - Added JwtAuthenticationFilter to filter chain
+  - Stateless session management
+  - Public endpoints: /api/v1/auth/login, /api/v1/auth/refresh, /api/v1/health
+  - Protected endpoints: /api/v1/trades/**, /api/v1/stocks/**, /api/v1/users/**
+
+- **OpenAPIConfig.java** - Updated for JWT security scheme
+  - Added Bearer token security definition
+  - JWT security requirement on all endpoints
+  - Swagger UI includes "Authorize" button for JWT tokens
+
+- **application.properties** - Added JWT configuration
+  - jwt.secret-key: Base64-encoded secret (change in production!)
+  - jwt.expiration: 3600000ms (1 hour for access token)
+  - jwt.refresh-expiration: 86400000ms (24 hours for refresh token)
+
+#### Security Best Practices
+- ✅ HS512 signing algorithm with secure key derivation
+- ✅ Token expiration (1h access, 24h refresh)
+- ✅ Role-based claims embedded in JWT
+- ✅ Stateless authentication (no session storage)
+- ✅ Bearer token format (standard HTTP Authorization header)
+- ✅ BCrypt password hashing
+- ✅ Security headers (X-XSS-Protection, Content-Security-Policy)
+- ✅ HTTPS-ready configuration (HttpOnly cookies enabled)
+- ✅ Comprehensive error handling and logging
+- ✅ Filter-based authentication on every request
+
+#### New Documentation
+- **JWT_IMPLEMENTATION_GUIDE.md** - Comprehensive technical guide
+- **JWT_IMPLEMENTATION_SUMMARY.md** - Feature overview
+- **JWT_QUICK_REFERENCE.md** - Command reference
+- **api-examples.sh** - API usage examples
+
+---
 
 ```
 stock-trade-app/
@@ -66,43 +136,53 @@ stock-trade-app/
 │   │   ├── java/com/backendapi/stocktradeapp/
 │   │   │   ├── StockTradeAppApplication.java
 │   │   │   ├── config/
-│   │   │   │   ├── SecurityConfig.java
-│   │   │   │   └── OpenAPIConfig.java
+│   │   │   │   ├── SecurityConfig.java          # JWT Security configuration
+│   │   │   │   └── OpenAPIConfig.java           # JWT Swagger configuration
 │   │   │   ├── controller/
-│   │   │   │   ├── TradeController.java           # 12 REST endpoints
-│   │   │   │   ├── HealthController.java          # Health check endpoint
-│   │   │   │   └── RestExceptionHandler.java      # REST exception handling
+│   │   │   │   ├── AuthController.java          # JWT login & refresh (NEW)
+│   │   │   │   ├── TradeController.java         # 12 REST endpoints
+│   │   │   │   ├── HealthController.java        # Health check endpoint
+│   │   │   │   └── RestExceptionHandler.java    # REST exception handling
+│   │   │   ├── security/                        # NEW - JWT Security
+│   │   │   │   ├── JwtUtil.java                 # JWT token utility
+│   │   │   │   └── JwtAuthenticationFilter.java # JWT auth filter
 │   │   │   ├── service/
-│   │   │   │   ├── TradeService.java              # Service interface (13 methods)
-│   │   │   │   └── TradeServiceImpl.java           # Service implementation
+│   │   │   │   ├── TradeService.java            # Service interface (13 methods)
+│   │   │   │   └── TradeServiceImpl.java         # Service implementation
 │   │   │   ├── repository/
-│   │   │   │   └── TradeRepository.java           # Data access (8 query methods)
+│   │   │   │   └── TradeRepository.java         # Data access (8 query methods)
 │   │   │   ├── entity/
-│   │   │   │   ├── Trade.java                     # Main domain entity
-│   │   │   │   └── User.java                      # Embeddable user entity
+│   │   │   │   ├── Trade.java                   # Main domain entity
+│   │   │   │   └── User.java                    # Embeddable user entity
 │   │   │   ├── dto/
-│   │   │   │   ├── TradeRequest.java              # POST/PUT request DTO
-│   │   │   │   ├── TradeResponse.java             # Response DTO
+│   │   │   │   ├── AuthRequest.java             # Login request (NEW)
+│   │   │   │   ├── AuthResponse.java            # Auth response (NEW)
+│   │   │   │   ├── TradeRequest.java            # POST/PUT request DTO
+│   │   │   │   ├── TradeResponse.java           # Response DTO
 │   │   │   │   ├── StockAggregationResponse.java  # Stock stats DTO
 │   │   │   │   └── UserTradeAggregationResponse.java # Portfolio DTO
 │   │   │   └── exception/
-│   │   │       ├── TradeNotFoundException.java    # 404 exception
-│   │   │       ├── DuplicateTradeException.java   # 409 exception
-│   │   │       ├── InvalidTradeException.java     # 400 exception
-│   │   │       ├── TradeValidationException.java  # 422 exception
-│   │   │       └── GlobalExceptionHandler.java    # Centralized error handler
+│   │   │       ├── TradeNotFoundException.java
+│   │   │       ├── DuplicateTradeException.java
+│   │   │       ├── InvalidTradeException.java
+│   │   │       ├── TradeValidationException.java
+│   │   │       └── GlobalExceptionHandler.java
 │   │   └── resources/
-│   │       └── application.properties             # Configuration
+│   │       └── application.properties           # Configuration (JWT added)
 │   └── test/
 │       └── java/com/backendapi/stocktradeapp/
 │           ├── StockTradeAppApplicationTests.java
 │           └── service/
-│               └── TradeServiceImplTest.java      # 14 unit tests
+│               └── TradeServiceImplTest.java    # 14 unit tests
 ├── target/                         # Build output (auto-generated)
 ├── HELP.md
 ├── CLAUDE.md                       # This file
+├── JWT_IMPLEMENTATION_GUIDE.md     # JWT detailed guide (NEW)
+├── JWT_IMPLEMENTATION_SUMMARY.md   # JWT overview (NEW)
+├── JWT_QUICK_REFERENCE.md          # JWT quick reference (NEW)
+├── api-examples.sh                 # API examples (NEW)
 ├── mvnw & mvnw.cmd                 # Maven wrapper scripts
-├── pom.xml                         # Maven configuration
+├── pom.xml                         # Maven configuration (JJWT added)
 └── README.md
 ```
 
@@ -352,19 +432,39 @@ Database
 
 | Method | Endpoint | Description | Auth | Status Code |
 |--------|----------|-------------|------|-------------|
-| POST | `/trades` | Create trade | Required | 201 / 400 / 409 |
-| GET | `/trades` | List all trades | Required | 200 |
-| GET | `/trades/{id}` | Get trade by ID | Required | 200 / 404 |
-| PUT | `/trades/{id}` | Update trade | Required | 200 / 404 / 409 |
-| DELETE | `/trades/{id}` | Delete trade | Required | 204 / 404 |
-| DELETE | `/erase` | Delete all trades | Required | 200 |
-| GET | `/trades/stocks/{symbol}` | Trades by symbol | Required | 200 |
-| GET | `/trades/users/{userId}` | Trades by user | Required | 200 |
-| GET | `/trades/users/{userId}/range` | User trades in date range | Required | 200 |
-| GET | `/stocks/{symbol}/price` | Stock aggregation | Required | 200 |
-| GET | `/stocks/{symbol}/price/users/{userId}` | User stock stats | Required | 200 |
-| GET | `/users/{userId}/portfolio` | User portfolio | Required | 200 |
+| POST | `/auth/login` | Authenticate and get JWT | **Public** | 200 / 401 |
+| POST | `/auth/refresh` | Refresh access token | **Public** | 200 / 401 |
+| POST | `/trades` | Create trade | JWT Required | 201 / 400 / 409 |
+| GET | `/trades` | List all trades | JWT Required | 200 |
+| GET | `/trades/{id}` | Get trade by ID | JWT Required | 200 / 404 |
+| PUT | `/trades/{id}` | Update trade | JWT Required | 200 / 404 / 409 |
+| DELETE | `/trades/{id}` | Delete trade | JWT Required | 204 / 404 |
+| DELETE | `/erase` | Delete all trades | JWT Required | 200 |
+| GET | `/trades/stocks/{symbol}` | Trades by symbol | JWT Required | 200 |
+| GET | `/trades/users/{userId}` | Trades by user | JWT Required | 200 |
+| GET | `/trades/users/{userId}/range` | User trades in date range | JWT Required | 200 |
+| GET | `/stocks/{symbol}/price` | Stock aggregation | JWT Required | 200 |
+| GET | `/stocks/{symbol}/price/users/{userId}` | User stock stats | JWT Required | 200 |
+| GET | `/users/{userId}/portfolio` | User portfolio | JWT Required | 200 |
 | GET | `/health` | Health check | **Public** | 200 |
+
+### Example Login Flow
+```bash
+# 1. Login with credentials
+curl -X POST http://localhost:8080/api/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"admin123"}'
+
+# Response includes access_token, refresh_token, roles, expires_in
+
+# 2. Use access token in protected endpoints
+curl -X GET http://localhost:8080/api/v1/trades \
+  -H "Authorization: Bearer <access_token>"
+
+# 3. When token expires, refresh it
+curl -X POST http://localhost:8080/api/v1/auth/refresh \
+  -H "Authorization: Bearer <refresh_token>"
+```
 
 ### Swagger Documentation
 - **URL**: `http://localhost:8080/swagger-ui.html`
@@ -376,9 +476,13 @@ Database
 ## Security
 
 ### Authentication
-- **Type**: HTTP Basic Authentication
-- **Header**: `Authorization: Basic base64(username:password)`
-- **Encoding**: BCrypt password hashing
+- **Type**: JWT Bearer Token Authentication
+- **Header**: `Authorization: Bearer <jwt-token>`
+- **Algorithm**: HS512 (HMAC with SHA-512)
+- **Token Expiration**: 
+  - Access Token: 1 hour (3600000ms)
+  - Refresh Token: 24 hours (86400000ms)
+- **Key Management**: Base64-encoded secret (configurable via properties)
 
 ### Demo Users
 | Username | Password | Roles |
@@ -387,12 +491,29 @@ Database
 | trader | trader123 | USER |
 | user | user123 | USER |
 
+### JWT Token Claims
+- `sub` - Subject (username)
+- `roles` - Array of user roles
+- `iat` - Issued at timestamp
+- `exp` - Expiration timestamp
+
 ### Authorization
-- All endpoints require authentication
-- Exception: `/api/v1/health` (public)
-- Exception: `/swagger-ui/**` (public)
-- Exception: `/v3/api-docs/**` (public)
-- Session management: Stateless (no session cookies)
+- All endpoints require JWT Bearer token (except public endpoints)
+- Tokens validated on every request via JwtAuthenticationFilter
+- Roles extracted from JWT claims
+- No session storage (stateless REST API)
+
+### Public Endpoints
+- `GET /api/v1/health` - Health check
+- `POST /api/v1/auth/login` - User login
+- `POST /api/v1/auth/refresh` - Token refresh
+- `GET /swagger-ui.html` - Swagger documentation
+- `GET /v3/api-docs` - OpenAPI JSON
+
+### Protected Endpoints
+- All `/api/v1/trades/**` endpoints
+- All `/api/v1/stocks/**` endpoints
+- All `/api/v1/users/**` endpoints
 
 ---
 
@@ -514,18 +635,42 @@ java -jar target/stock-trade-app-0.0.1-SNAPSHOT.jar
 
 ### API Testing
 
-#### Example 1: Create Trade
+#### Step 1: Get JWT Token (Login)
 ```bash
+curl -X POST http://localhost:8080/api/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{
+    "username": "admin",
+    "password": "admin123"
+  }'
+```
+
+**Response:**
+```json
+{
+  "access_token": "eyJhbGciOiJIUzUxMiJ9...",
+  "refresh_token": "eyJhbGciOiJIUzUxMiJ9...",
+  "token_type": "Bearer",
+  "username": "admin",
+  "roles": ["ADMIN", "USER"],
+  "expires_in": 3600000
+}
+```
+
+#### Step 2: Create Trade (with JWT)
+```bash
+TOKEN="<your-access-token-here>"
+
 curl -X POST http://localhost:8080/api/v1/trades \
   -H "Content-Type: application/json" \
-  -H "Authorization: Basic YWRtaW46YWRtaW4xMjM=" \
+  -H "Authorization: Bearer $TOKEN" \
   -d '{
     "symbol": "AAPL",
     "tradeType": "BUY",
     "quantity": 100,
     "price": 150.25,
     "totalValue": 15025.00,
-    "timestamp": "2026-02-03T10:55:00",
+    "timestamp": "2026-02-05T10:55:00",
     "user": {
       "userId": "user1",
       "username": "john_doe",
@@ -535,17 +680,21 @@ curl -X POST http://localhost:8080/api/v1/trades \
   }'
 ```
 
-#### Example 2: Get Portfolio
+#### Step 3: Get Portfolio (with JWT)
 ```bash
 curl -X GET http://localhost:8080/api/v1/users/user1/portfolio \
-  -H "Authorization: Basic YWRtaW46YWRtaW4xMjM="
+  -H "Authorization: Bearer $TOKEN"
 ```
 
-#### Example 3: Stock Aggregation
+#### Step 4: Refresh Token (when expired)
 ```bash
-curl -X GET http://localhost:8080/api/v1/stocks/AAPL/price \
-  -H "Authorization: Basic YWRtaW46YWRtaW4xMjM="
+REFRESH_TOKEN="<your-refresh-token-here>"
+
+curl -X POST http://localhost:8080/api/v1/auth/refresh \
+  -H "Authorization: Bearer $REFRESH_TOKEN"
 ```
+
+This returns a new access_token with extended expiration.
 
 ### Access Swagger UI
 1. Open browser: **http://localhost:8080/swagger-ui.html**
@@ -584,6 +733,6 @@ curl -X GET http://localhost:8080/api/v1/stocks/AAPL/price \
 
 ---
 
-**Generated:** February 3, 2026  
-**Project Status:** Production Ready ✅  
-**Last Build:** SUCCESS with Java 17 and Spring Boot 4.0.2
+**Generated:** February 5, 2026  
+**Project Status:** Production Ready with JWT Authentication ✅  
+**Last Build:** SUCCESS with Java 17, Spring Boot 4.0.2, and JJWT 0.12.3
